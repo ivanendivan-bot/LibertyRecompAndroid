@@ -1,0 +1,130 @@
+diff --git a/glue/rexglue-sdk-main/gta4-recomp/src/android/android_power.cpp b/glue/rexglue-sdk-main/gta4-recomp/src/android/android_power.cpp
+index b2a3dd6..54703ad 100644
+--- a/glue/rexglue-sdk-main/gta4-recomp/src/android/android_power.cpp
++++ b/glue/rexglue-sdk-main/gta4-recomp/src/android/android_power.cpp
+@@ -200,8 +200,8 @@ void PowerLoop() {
+       gpu_temperature = GpuTemperature();
+       bool hot = false, cool = false;
+       if (headroom == headroom) {
+-        hot = headroom >= 0.95f;
+-        cool = headroom <= 0.75f;
++        hot = headroom >= 0.85f;
++        cool = headroom <= 0.65f;
+       } else if (gpu_temperature == gpu_temperature) {
+         hot = gpu_temperature >= REXCVAR_GET(android_thermal_guard_hot_c);
+         cool = gpu_temperature <= REXCVAR_GET(android_thermal_guard_cool_c);
+@@ -210,7 +210,7 @@ void PowerLoop() {
+         if (REXCVAR_GET(android_thermal_guard) && (hot || cool || guard_saved_scale)) {
+           if (!guard_saved_scale && hot) {
+             guard_saved_scale = REXCVAR_GET(gta4_draw_distance_scale);
+-            const double lowered = std::max(0.5, guard_saved_scale * 0.7);
++            const double lowered = std::max(0.6, guard_saved_scale * 0.8);
+             rex::cvar::SetFlagByName("gta4_draw_distance_scale", std::to_string(lowered));
+             __android_log_print(ANDROID_LOG_WARN, "LibertyRecomp",
+                                 "thermal-guard: headroom %.2f gpu %.1fC, draw distance %.2f -> %.2f",
+diff --git a/os/android/app/src/main/java/com/libertyrecomp/LauncherActivity.java b/os/android/app/src/main/java/com/libertyrecomp/LauncherActivity.java
+index e72269d..debfb0d 100644
+--- a/os/android/app/src/main/java/com/libertyrecomp/LauncherActivity.java
++++ b/os/android/app/src/main/java/com/libertyrecomp/LauncherActivity.java
+@@ -226,6 +226,11 @@ public class LauncherActivity extends Activity {
+         left.addView(banner, new LinearLayout.LayoutParams(
+                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+ 
++        TextView vdm = text("VDM patch", 20, R.color.picker_text);
++        vdm.setTypeface(Typeface.DEFAULT_BOLD);
++        vdm.setGravity(Gravity.CENTER);
++        left.addView(vdm, matchWrap(dp(2)));
++
+         TextView version = text(versionLine(), 13, R.color.picker_muted);
+         version.setGravity(Gravity.CENTER);
+         left.addView(version, matchWrap(dp(6)));
+@@ -347,7 +352,7 @@ public class LauncherActivity extends Activity {
+         // The chip model is only known from Android 12 on.
+         String soc = Build.VERSION.SDK_INT >= 31 ? Build.SOC_MODEL : null;
+         String gpu = readFirstLine(new File("/sys/class/kgsl/kgsl-3d0/gpu_model"));
+-        return "v" + version + "  ·  " + Build.MODEL
++        return "v" + version + "  ·  VDM patch  ·  " + Build.MODEL
+                 + (soc != null && !soc.isEmpty() && !"unknown".equals(soc) ? "  ·  " + soc : "")
+                 + (gpu != null ? "  ·  " + gpu : "");
+     }
+@@ -1080,12 +1085,12 @@ public class LauncherActivity extends Activity {
+         android.widget.CheckBox sustained = styledCheck("Sustained performance mode",
+                 "Asks Android for steady clocks the device can hold without throttling "
+                         + "(where supported). Cooler, but the peak speed may be lower.",
+-                perf.getBoolean(PERF_SUSTAINED, false));
++                perf.getBoolean(PERF_SUSTAINED, true));
+         panel.addView(sustained, matchWrap(dp(4)));
+         android.widget.CheckBox thermalGuard = styledCheck("Thermal guard",
+                 "Lowers the draw distance before the device starts throttling and restores it "
+                         + "after it has cooled down.",
+-                perf.getBoolean(PERF_THERMAL_GUARD, false));
++                perf.getBoolean(PERF_THERMAL_GUARD, true));
+         panel.addView(thermalGuard, matchWrap(dp(4)));
+         android.widget.CheckBox safeMode = styledCheck("Safe mode (for bug reports)",
+                 "Turns off the port's speed shortcuts and gameplay tweaks. Slower. If a bug is "
+@@ -1220,9 +1225,9 @@ public class LauncherActivity extends Activity {
+                 intent.putExtra(LibertyActivity.EXTRA_HALF_DRAW_DISTANCE,
+                         perf.getBoolean(PERF_HALF_DRAW_DISTANCE, false));
+                 intent.putExtra(LibertyActivity.EXTRA_GPU_TURBO, perf.getBoolean(PERF_GPU_TURBO, false));
+-                intent.putExtra(LibertyActivity.EXTRA_SUSTAINED, perf.getBoolean(PERF_SUSTAINED, false));
++                intent.putExtra(LibertyActivity.EXTRA_SUSTAINED, perf.getBoolean(PERF_SUSTAINED, true));
+                 intent.putExtra(LibertyActivity.EXTRA_THERMAL_GUARD,
+-                        perf.getBoolean(PERF_THERMAL_GUARD, false));
++                        perf.getBoolean(PERF_THERMAL_GUARD, true));
+                 intent.putExtra(LibertyActivity.EXTRA_SAFE_MODE, perf.getBoolean(PERF_SAFE_MODE, false));
+                 intent.putExtra(LibertyActivity.EXTRA_WATER_REFLECTION_INTERVAL,
+                         perf.getInt(PERF_WATER_REFLECTIONS, 1));
+diff --git a/os/android/app/src/main/java/com/libertyrecomp/LibertyActivity.java b/os/android/app/src/main/java/com/libertyrecomp/LibertyActivity.java
+index a05ae52..9f7253d 100644
+--- a/os/android/app/src/main/java/com/libertyrecomp/LibertyActivity.java
++++ b/os/android/app/src/main/java/com/libertyrecomp/LibertyActivity.java
+@@ -230,6 +230,14 @@ public class LibertyActivity extends SDLActivity {
+         arguments.add("--android_gpu_turbo=" + intent.getBooleanExtra(EXTRA_GPU_TURBO, false));
+         // Only adds: safe mode can also come from args.txt (scripts/regress.sh --safe).
+         if (intent.getBooleanExtra(EXTRA_SAFE_MODE, false)) arguments.add("--gta4_safe_mode=true");
++        // VDM patch: keep the busiest threads on the fastest cores and give the
++        // audio queue more slack against frame hitches (no file editing needed).
++        arguments.removeIf(a -> a.startsWith("--gta4_thread_pinning")
++                || a.startsWith("--android_pin_hot_threads")
++                || a.startsWith("--audio_maxqframes"));
++        arguments.add("--gta4_thread_pinning=3");
++        arguments.add("--android_pin_hot_threads=false");  // the older pinner would fight this one
++        arguments.add("--audio_maxqframes=48");
+         arguments.removeIf(a -> a.startsWith("--android_thermal_guard"));
+         arguments.add("--android_thermal_guard="
+                 + intent.getBooleanExtra(EXTRA_THERMAL_GUARD, false));
+diff --git a/os/android/scripts/build_native.sh b/os/android/scripts/build_native.sh
+index b54fc3d..df2c5b6 100644
+--- a/os/android/scripts/build_native.sh
++++ b/os/android/scripts/build_native.sh
+@@ -17,8 +17,20 @@ python "$APP_DIR/scripts/materialize_symlinks.py"
+ # Snapdragon 865 and every Android 10+ arm64 device we target are ARMv8.2:
+ # inline LSE atomics instead of outline-atomic calls, and native ELF TLS
+ # (API 29+) instead of emulated TLS. Both are hot in the guest thread.
+-CPU_FLAGS="-march=armv8.2-a -fno-emulated-tls"
+-if [ ! -f "$BUILD_DIR/build.ninja" ] || ! grep -q -- "-fno-emulated-tls" "$BUILD_DIR/CMakeCache.txt"; then
++# VDM patch: schedule for the Galaxy S24 Ultra's Cortex-X4 (tuning only, still runs on any ARMv8.2).
++CPU_FLAGS="-march=armv8.2-a ${CPU_TUNE:--mtune=cortex-x4} -fno-emulated-tls"
++# Profile-guided optimization: PGO=generate builds a recording APK,
++# PGO=path/to/file.profdata builds with that profile. Unset: no PGO.
++# Use a new BUILD_DIR for each of the two.
++PGO_ARGS=()
++if [ -n "${PGO:-}" ]; then
++  if [ "$PGO" != "generate" ]; then
++    [ -f "$PGO" ] || { echo "no profile at $PGO"; exit 1; }
++    PGO="$(cygpath -m -a "$PGO")"
++  fi
++  PGO_ARGS=(-DLIBERTY_ANDROID_PGO="$PGO")
++fi
++if [ -n "${PGO:-}" ] || [ ! -f "$BUILD_DIR/build.ninja" ] || ! grep -q -- "-fno-emulated-tls" "$BUILD_DIR/CMakeCache.txt"; then
+   echo "== configuring $BUILD_TYPE in $BUILD_DIR"
+   cmake -S "$REPO" -B "$BUILD_DIR" -G Ninja \
+     -DCMAKE_C_FLAGS="$CPU_FLAGS" \
+@@ -33,6 +45,7 @@ if [ ! -f "$BUILD_DIR/build.ninja" ] || ! grep -q -- "-fno-emulated-tls" "$BUILD
+     -DCMAKE_BUILD_TYPE="$BUILD_TYPE" \
+     -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
+     -DREXGLUE_ENABLE_TRACY=OFF \
++    ${PGO_ARGS[@]+"${PGO_ARGS[@]}"} \
+     -DGTA4_NATIVE_SPIRV_VAL="$(cygpath -m "$ANDROID_NDK/shader-tools/windows-x86_64/spirv-val.exe")" \
+     -DGTA4_NATIVE_GLSLANG_VALIDATOR="$(cygpath -m "$REPO/out/host-tools/glslang/bin/glslangValidator.exe")" \
+     -DGTA4_NATIVE_DXC_LIBRARY_PATH="$(cygpath -m "$REPO/out/host-tools/dxc/bin/x64")"
