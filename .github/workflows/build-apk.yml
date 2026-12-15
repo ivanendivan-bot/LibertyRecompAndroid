@@ -10,6 +10,9 @@ jobs:
       run:
         shell: bash
     steps:
+      - name: Keep line endings as in the repo
+        run: git config --global core.autocrlf false
+
       - uses: actions/checkout@v4
 
       - uses: actions/setup-python@v5
@@ -29,7 +32,7 @@ jobs:
           "$SDKM" "ndk;29.0.14206865" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Apply VDM patch
-        run: git apply vdm-patch.patch
+        run: git apply --ignore-whitespace vdm-patch.patch
 
       - name: Fetch dependencies
         run: |
