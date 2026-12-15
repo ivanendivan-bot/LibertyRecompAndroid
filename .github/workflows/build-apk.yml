@@ -31,6 +31,12 @@ jobs:
           yes | "$SDKM" --licenses > /dev/null || true
           "$SDKM" "ndk;29.0.14206865" "platforms;android-35" "build-tools;35.0.0"
 
+      - name: Check NDK 29 is installed
+        run: |
+          A="$(cygpath -u "$ANDROID_HOME")"
+          ls "$A/ndk"
+          test -f "$A/ndk/29.0.14206865/build/cmake/android.toolchain.cmake"
+
       - name: Apply VDM patch
         run: git apply --ignore-whitespace vdm-patch.patch
 
@@ -39,6 +45,8 @@ jobs:
           python tools/setup_repo.py
           export ANDROID_HOME="$(cygpath -u "$ANDROID_HOME")"
           export JAVA_HOME="$(cygpath -u "$JAVA_HOME")"
+          unset ANDROID_NDK_HOME ANDROID_NDK_ROOT ANDROID_NDK_LATEST_HOME
+          export ANDROID_NDK="$ANDROID_HOME/ndk/29.0.14206865"
           bash os/android/scripts/build_driver_proxy.sh
 
       - name: Provide unzip
@@ -72,12 +80,16 @@ jobs:
         run: |
           export ANDROID_HOME="$(cygpath -u "$ANDROID_HOME")"
           export JAVA_HOME="$(cygpath -u "$JAVA_HOME")"
+          unset ANDROID_NDK_HOME ANDROID_NDK_ROOT ANDROID_NDK_LATEST_HOME
+          export ANDROID_NDK="$ANDROID_HOME/ndk/29.0.14206865"
           STRIP=1 bash os/android/scripts/build_native.sh
 
       - name: Build APK
         run: |
           export ANDROID_HOME="$(cygpath -u "$ANDROID_HOME")"
           export JAVA_HOME="$(cygpath -u "$JAVA_HOME")"
+          unset ANDROID_NDK_HOME ANDROID_NDK_ROOT ANDROID_NDK_LATEST_HOME
+          export ANDROID_NDK="$ANDROID_HOME/ndk/29.0.14206865"
           rm -f os/android/app/build/outputs/apk/debug/app-debug.apk
           bash os/android/scripts/build_apk.sh
 
