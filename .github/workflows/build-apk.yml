@@ -63,6 +63,11 @@ jobs:
           echo "$(cygpath -w "$HOME/shim")" >> "$GITHUB_PATH"
           ls -l "/c/Program Files/7-Zip/7z.exe"
 
+      - name: Skip a check whose script is missing from the repo
+        run: |
+          sed -i '/check_hack_registry.py/d' os/android/scripts/build_native.sh
+          ! grep -n check_hack_registry os/android/scripts/build_native.sh
+
       - name: Build game
         run: |
           export ANDROID_HOME="$(cygpath -u "$ANDROID_HOME")"
