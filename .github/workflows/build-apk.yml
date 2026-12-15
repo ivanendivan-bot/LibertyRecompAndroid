@@ -41,6 +41,28 @@ jobs:
           export JAVA_HOME="$(cygpath -u "$JAVA_HOME")"
           bash os/android/scripts/build_driver_proxy.sh
 
+      - name: Provide unzip
+        run: |
+          mkdir -p "$HOME/shim"
+          cat > "$HOME/shim/unzip" <<'SHIM'
+          #!/bin/bash
+          # Minimal unzip for: unzip -q -o FILE -d DIR (uses the runner's 7-Zip)
+          file=""; dir="."
+          while [ $# -gt 0 ]; do
+            case "$1" in
+              -d) dir="$2"; shift ;;
+              -*) ;;
+              *) file="$1" ;;
+            esac
+            shift
+          done
+          "/c/Program Files/7-Zip/7z.exe" x -y -o"$dir" "$file" > /dev/null
+          SHIM
+          sed -i 's/^          //' "$HOME/shim/unzip"
+          chmod +x "$HOME/shim/unzip"
+          echo "$(cygpath -w "$HOME/shim")" >> "$GITHUB_PATH"
+          ls -l "/c/Program Files/7-Zip/7z.exe"
+
       - name: Build game
         run: |
           export ANDROID_HOME="$(cygpath -u "$ANDROID_HOME")"
